@@ -1,6 +1,6 @@
 # DevInspect
 
-DevInspect is an automated project inspection pipeline for analyzing software projects across code quality, security, dependencies, infrastructure, and DevOps configurations.
+**DevInspect** is an automated project inspection pipeline that analyzes software projects across code quality, security, dependencies, infrastructure, and DevOps configurations.
 
 ## Features
 
@@ -24,41 +24,51 @@ DevInspect is an automated project inspection pipeline for analyzing software pr
 
 ## Installation
 
-Clone the repository:
+### Option 1: Install using PyPI (Recommended)
 
-    git clone https://github.com/Vishal07-star/Devinspect.git
-    cd DevInspect
+```bash
+python -m pip install devinspect-by-vishal
+```
 
-Create a virtual environment:
+### Option 2: Install from GitHub
 
-    python3 -m venv .venv
-    source .venv/bin/activate
+```bash
+git clone https://github.com/Vishal07-star/Devinspect.git
+cd Devinspect
 
-Install DevInspect:
+python3 -m venv .venv
+source .venv/bin/activate
 
-    python -m pip install .
+python -m pip install .
+```
 
 ## Usage
 
 Inspect a project:
 
-    devinspect /path/to/project
+```bash
+devinspect /path/to/project
+```
 
 Inspect the current directory:
 
-    devinspect .
+```bash
+devinspect .
+```
 
 Fail when dependency policy evaluation returns FAIL:
 
-    devinspect /path/to/project --fail-on-policy
+```bash
+devinspect /path/to/project --fail-on-policy
+```
 
 ## Generated Reports
 
 DevInspect generates these local files:
 
-- reports/inspection-report.html
-- reports/inspection-report.json
-- reports/sbom.json
+- `reports/inspection-report.html`
+- `reports/inspection-report.json`
+- `reports/sbom.json`
 
 Open the HTML report in your browser.
 
@@ -66,6 +76,15 @@ Open the HTML report in your browser.
 
 Container image vulnerability scanning uses Trivy. Install Trivy separately to enable this feature.
 
+## Privacy
+
+Project inspection and report generation happen locally. Dependency vulnerability checks may contact external vulnerability databases.
+
+## Links
+
+- **PyPI:** https://pypi.org/project/devinspect-by-vishal/
+- **GitHub:** https://github.com/Vishal07-star/Devinspect
+
 ## License
 
-See the LICENSE file.
+This project is licensed under the MIT License. See the LICENSE file.
