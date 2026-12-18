@@ -1210,6 +1210,186 @@ def render_license_inspection(license_data):
         </section>
     """
 
+# =========================================================
+# 16. CONTAINER IMAGE VULNERABILITY SCANNING
+# =========================================================
+
+def render_container_image_inspection(container_data):
+    if not container_data:
+        return ""
+
+    results = container_data.get("results", [])
+    summary = container_data.get("summary", {})
+    scan_status = container_data.get("scan_status", "unknown")
+
+    status_labels = {
+        "completed": "Completed",
+        "partial": "Partially Completed",
+        "failed": "Failed",
+        "scanner_unavailable": "Scanner Unavailable",
+        "no_images": "No Images Detected",
+    }
+
+    image_sections = []
+
+    for result in results:
+        image = safe(result.get("image", "Unknown"))
+        status = result.get("status", "unknown")
+        vulnerabilities = result.get("vulnerabilities", [])
+        error = result.get("error")
+
+        rows = []
+
+        for vulnerability in vulnerabilities:
+            rows.append([
+                safe(vulnerability.get("id")),
+                safe(vulnerability.get("package")),
+                safe(vulnerability.get("installed_version")),
+                safe(vulnerability.get("fixed_version")),
+                severity_badge(vulnerability.get("severity")),
+                safe(vulnerability.get("title")),
+            ])
+
+        error_html = ""
+
+        if error:
+            error_html = (
+                '<p class="report-note">'
+                f'{safe(error)}'
+                '</p>'
+            )
+
+        image_sections.append(f"""
+            <article class="sub-card">
+                <h3>{image}</h3>
+
+                <div class="detail-grid">
+                    <div>
+                        <span class="detail-label">Scan Status</span>
+                        <strong>{status_badge(status)}</strong>
+                    </div>
+
+                    <div>
+                        <span class="detail-label">Vulnerabilities</span>
+                        <strong>{len(vulnerabilities)}</strong>
+                    </div>
+                </div>
+
+                <h4>Vulnerability Details</h4>
+
+                {render_table(
+                    [
+                        "CVE / ID",
+                        "Package",
+                        "Installed Version",
+                        "Fixed Version",
+                        "Severity",
+                        "Description",
+                    ],
+                    rows,
+                ) if rows else empty_state(
+                    "No vulnerabilities reported",
+                    "The scan returned no vulnerability findings for this image."
+                )}
+
+                {error_html}
+            </article>
+        """)
+
+    status_colors = {
+        "completed": "success",
+        "partial": "warning",
+        "failed": "danger",
+        "scanner_unavailable": "warning",
+        "no_images": "neutral",
+    }
+
+    status_color = status_colors.get(scan_status, "neutral")
+
+    if scan_status == "scanner_unavailable":
+        overall_message = (
+            "Trivy is not installed. Container images were detected, "
+            "but vulnerability scanning could not be performed."
+        )
+    elif scan_status == "failed":
+        overall_message = (
+            "Container image scanning failed. Review the individual "
+            "image errors before relying on these results."
+        )
+    elif scan_status == "partial":
+        overall_message = (
+            "Some image scans did not complete successfully. "
+            "Review individual image statuses and errors."
+        )
+    elif scan_status == "no_images":
+        overall_message = (
+            "No container image references were detected in the project."
+        )
+    else:
+        overall_message = (
+            "Results represent vulnerabilities reported by Trivy "
+            "for the scanned container images."
+        )
+
+    return f"""
+        <section class="section">
+            {section_header(
+                "CONTAINER SECURITY ANALYSIS",
+                "Container Image Vulnerability Scanning",
+                "TRIVY"
+            )}
+
+            <div class="metric-grid">
+                {metric_card(
+                    "Images Detected",
+                    container_data.get("images_detected", 0)
+                )}
+
+                {metric_card(
+                    "Images Scanned",
+                    container_data.get("images_scanned", 0)
+                )}
+
+                {metric_card(
+                    "Vulnerabilities",
+                    container_data.get("vulnerabilities_found", 0)
+                )}
+
+                {metric_card("Critical", summary.get("critical", 0))}
+                {metric_card("High", summary.get("high", 0))}
+                {metric_card("Medium", summary.get("medium", 0))}
+                {metric_card("Low", summary.get("low", 0))}
+            </div>
+
+            <div class="sub-card">
+                <div class="pipeline-heading">
+                    <h3>Overall Scan Status</h3>
+
+                    <span class="badge badge-{status_color}">
+                        {safe(status_labels.get(scan_status, scan_status))}
+                    </span>
+                </div>
+
+                <p class="muted">{safe(overall_message)}</p>
+            </div>
+
+            <h3>Container Image Results</h3>
+
+            {''.join(image_sections) or empty_state(
+                "No container images detected",
+                "No Docker image references were found in Dockerfiles or Compose files."
+            )}
+
+            <p class="report-note">
+                Container image vulnerability scanning uses Trivy.
+                Scanner failures or unavailable scanners do not mean
+                that an image is vulnerability-free. Review reported
+                vulnerabilities and available fixed versions before
+                updating production images.
+            </p>
+        </section>
+    """
+
 
 # =========================================================
 # 17. DEPENDENCY POLICY ENFORCEMENT
@@ -1344,6 +1524,7 @@ def save_html_report(result):
         "tests": render_test_inspection(result.get("test_inspection")),
         "cicd": render_cicd_inspection(result.get("cicd_inspection")),
         "docker": render_docker_inspection(result.get("docker_inspection")),
+        "container_images": render_container_image_inspection(result.get("container_image_inspection")),
         "kubernetes": render_kubernetes_inspection(result.get("kubernetes_inspection")),
         "terraform": render_terraform_inspection(result.get("terraform_inspection")),
         "ansible": render_ansible_inspection(result.get("ansible_inspection")),
@@ -1370,7 +1551,7 @@ def save_html_report(result):
     cloud_data = result.get("cloud_inspection") or {}
     license_data = result.get("license_inspection") or {}
     policy_data = result.get("dependency_policy") or {}
-
+    container_image_data = result.get("container_image_inspection") or {}
     total_findings = security_data.get("findings_count", 0)
     total_test_files = test_data.get("test_files_count", 0)
     total_pipelines = cicd_data.get("pipelines_detected", 0)
@@ -1387,7 +1568,10 @@ def save_html_report(result):
     total_license_dependencies = license_data.get("dependencies_checked", 0)
     policy_status = policy_data.get("status", "N/A")
     total_policy_findings = policy_data.get("findings_count", 0)
-
+    total_container_images = container_image_data.get("images_detected", 0)
+    total_container_images_scanned = container_image_data.get("images_scanned", 0)
+    total_container_vulnerabilities = container_image_data.get("vulnerabilities_found", 0)
+    container_scan_status = container_image_data.get("scan_status", "N/A")
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1885,6 +2069,10 @@ def save_html_report(result):
         {metric_card("Licensed Dependencies", total_license_dependencies)}
         {metric_card("Policy Status", policy_status)}
         {metric_card("Policy Findings", total_policy_findings)}
+        {metric_card("Container Images", total_container_images)}
+        {metric_card("Images Scanned", total_container_images_scanned)}
+        {metric_card("Container Vulnerabilities", total_container_vulnerabilities)}
+        {metric_card("Container Scan Status", container_scan_status)}
     </div>
 
     <section class="section">
@@ -1923,6 +2111,9 @@ def save_html_report(result):
     {sections["vulnerability"]}
     {sections["license"]}
     {sections["policy"]}
+    {sections["docker"]}
+    {sections["container_images"]}
+    {sections["kubernetes"]}
     <footer>
         <strong>DEVINSPECT</strong>
         <p>Automated Project Inspection Platform</p>

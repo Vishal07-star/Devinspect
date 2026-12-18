@@ -17,3 +17,17 @@ reports/*
 .vscode/
 .idea/
 .DS_Store
+
+# Python packaging and build files
+build/
+dist/
+*.egg-info/
+
+# Test and coverage files
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Temporary files
+*.log
+*.tmp
