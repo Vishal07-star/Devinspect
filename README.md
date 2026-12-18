@@ -26,7 +26,7 @@ DevInspect is an automated project inspection pipeline for analyzing software pr
 
 Clone the repository:
 
-    git clone YOUR_GITHUB_REPOSITORY_URL
+    git clone https://github.com/Vishal07-star/Devinspect.git
     cd DevInspect
 
 Create a virtual environment:
