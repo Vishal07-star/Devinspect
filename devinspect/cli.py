@@ -19,6 +19,7 @@ from devinspect.engines.helm import inspect_helm_project
 from devinspect.engines.git import inspect_git_project
 from devinspect.engines.cloud import inspect_cloud_project
 from devinspect.engines.secrets import inspect_secrets_project
+from devinspect.engines.container_scanner import inspect_container_images
 from devinspect.engines.sbom import (
     inspect_sbom_project,
     save_sbom_report,
@@ -775,6 +776,8 @@ def main():
             vulnerability_result=result["vulnerability_inspection"],
             license_result=result["license_inspection"],
         )
+        result["container_image_inspection"] = inspect_container_images(result["path"])
+        
         json_report = save_json_report(result)
         sbom_report = save_sbom_report(result["sbom_inspection"])
         html_report = save_html_report(result)
