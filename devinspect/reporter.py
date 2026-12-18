@@ -1155,6 +1155,145 @@ def render_vulnerability_inspection(vulnerability):
             </p>
         </section>
     """
+
+# =========================================================
+# 16. LICENSE COMPLIANCE INSPECTION
+# =========================================================
+
+def render_license_inspection(license_data):
+    if not license_data:
+        return ""
+
+    rows = []
+
+    for item in license_data.get("results", []):
+        rows.append([
+            safe(item.get("project")),
+            safe(item.get("license") or "Not specified"),
+            safe(item.get("category", "Unknown")),
+            safe(item.get("source")),
+            f'<span class="file-location">{safe(item.get("file"))}</span>',
+        ])
+
+    return f"""
+        <section class="section">
+            {section_header(
+                "OPEN SOURCE COMPLIANCE",
+                "License Compliance Inspection",
+                "LICENSE"
+            )}
+
+            <div class="metric-grid">
+                {metric_card("Projects Checked", license_data.get("projects_checked", 0))}
+                {metric_card("Dependencies Checked", license_data.get("dependencies_checked", 0))}
+                {metric_card("Files Scanned", license_data.get("files_scanned", 0))}
+                {metric_card("Permissive", license_data.get("permissive", 0))}
+                {metric_card("Weak Copyleft", license_data.get("weak_copyleft", 0))}
+                {metric_card("Strong Copyleft", license_data.get("strong_copyleft", 0))}
+                {metric_card("Network Copyleft", license_data.get("network_copyleft", 0))}
+                {metric_card("Missing Licenses", license_data.get("missing", 0))}
+                {metric_card("Unknown Licenses", license_data.get("unknown", 0))}
+            </div>
+
+            <h3>License Details</h3>
+
+            {render_table(
+                ["Project / Package", "License", "Category", "Source", "File"],
+                rows,
+            )}
+
+            <p class="report-note">
+                License inspection identifies declared project and installed
+                dependency license information. License classifications should
+                be reviewed against the actual license terms before distribution.
+            </p>
+        </section>
+    """
+
+
+# =========================================================
+# 17. DEPENDENCY POLICY ENFORCEMENT
+# =========================================================
+
+def render_dependency_policy(policy):
+    if not policy:
+        return ""
+
+    status = str(policy.get("status", "UNKNOWN")).upper()
+
+    status_colors = {
+        "PASS": "success",
+        "WARN": "warning",
+        "FAIL": "danger",
+    }
+
+    status_color = status_colors.get(status, "neutral")
+
+    rows = []
+
+    for finding in policy.get("findings", []):
+        details = finding.get("details") or {}
+
+        rows.append([
+            status_badge(finding.get("action", "unknown")),
+            safe(finding.get("type", "unknown")),
+            safe(finding.get("message")),
+            safe(details.get("package") or details.get("project")),
+            safe(details.get("version")),
+            safe(details.get("id") or details.get("license")),
+        ])
+
+    return f"""
+        <section class="section">
+            {section_header(
+                "DEPENDENCY GOVERNANCE",
+                "Dependency Policy Enforcement",
+                "POLICY"
+            )}
+
+            <div class="sub-card">
+                <div class="pipeline-heading">
+                    <h3>Policy Evaluation Status</h3>
+                    <span class="badge badge-{status_color}">
+                        {safe(status)}
+                    </span>
+                </div>
+
+                <p class="muted">
+                    Overall result of dependency vulnerability and license
+                    policy evaluation.
+                </p>
+            </div>
+
+            <div class="metric-grid">
+                {metric_card("Total Findings", policy.get("findings_count", 0))}
+                {metric_card("Blocked Findings", policy.get("blocked_count", 0))}
+                {metric_card("Warnings", policy.get("warnings_count", 0))}
+            </div>
+
+            <h3>Policy Findings</h3>
+
+            {render_table(
+                [
+                    "Action",
+                    "Finding Type",
+                    "Description",
+                    "Package / Project",
+                    "Version",
+                    "Vulnerability / License",
+                ],
+                rows,
+            )}
+
+            <p class="report-note">
+                Policy results are based on the configured dependency
+                vulnerability and license rules. PASS means no policy
+                violations were detected by the current evaluation.
+            </p>
+        </section>
+    """
+
+
 # =========================================================
 # JSON REPORT GENERATION
 # =========================================================
@@ -1213,6 +1352,8 @@ def save_html_report(result):
         "cloud": render_cloud_inspection(result.get("cloud_inspection")),
         "secrets": render_secrets_inspection(result.get("secrets_inspection")),
         "vulnerability": render_vulnerability_inspection(result.get("vulnerability_inspection")),
+        "license": render_license_inspection(result.get("license_inspection")),
+        "policy": render_dependency_policy(result.get("dependency_policy")),
     }
 
     security_data = result.get("security_inspection") or {}
@@ -1227,6 +1368,8 @@ def save_html_report(result):
     secrets_data = result.get("secrets_inspection") or {}
     vulnerability_data = result.get("vulnerability_inspection") or {}
     cloud_data = result.get("cloud_inspection") or {}
+    license_data = result.get("license_inspection") or {}
+    policy_data = result.get("dependency_policy") or {}
 
     total_findings = security_data.get("findings_count", 0)
     total_test_files = test_data.get("test_files_count", 0)
@@ -1241,6 +1384,9 @@ def save_html_report(result):
     total_cloud_findings = cloud_data.get("findings_count", 0)
     total_secrets_findings = secrets_data.get("findings_count", 0)
     total_vulnerabilities = vulnerability_data.get("vulnerabilities_found", 0)
+    total_license_dependencies = license_data.get("dependencies_checked", 0)
+    policy_status = policy_data.get("status", "N/A")
+    total_policy_findings = policy_data.get("findings_count", 0)
 
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -1736,6 +1882,9 @@ def save_html_report(result):
         {metric_card("Cloud Findings", total_cloud_findings)}
         {metric_card("Secret Findings", total_secrets_findings)}
         {metric_card("Vulnerabilities", total_vulnerabilities)}
+        {metric_card("Licensed Dependencies", total_license_dependencies)}
+        {metric_card("Policy Status", policy_status)}
+        {metric_card("Policy Findings", total_policy_findings)}
     </div>
 
     <section class="section">
@@ -1772,6 +1921,8 @@ def save_html_report(result):
     {sections["cloud"]}
     {sections["secrets"]}
     {sections["vulnerability"]}
+    {sections["license"]}
+    {sections["policy"]}
     <footer>
         <strong>DEVINSPECT</strong>
         <p>Automated Project Inspection Platform</p>

@@ -2,6 +2,8 @@
 import argparse
 import sys
 from devinspect.engines.vulnerability import inspect_vulnerable_components
+from devinspect.engines.license import inspect_license_project
+from devinspect.engines.policy import inspect_dependency_policy
 from devinspect.detector import detect_project
 from devinspect.quality import inspect_node_project
 from devinspect.engines.python import inspect_python_project
@@ -668,6 +670,46 @@ def print_vulnerability_results(vulnerability):
 
         for reference in finding.get("references", []):
             print(f"Reference: {reference}")
+
+def print_policy_results(policy):
+    print("\n" + "=" * 60)
+    print("DEPENDENCY POLICY ENFORCEMENT")
+    print("=" * 60)
+
+    print(f"Policy status: {policy.get('status', 'UNKNOWN')}")
+    print(f"Total findings: {policy.get('findings_count', 0)}")
+    print(f"Blocked findings: {policy.get('blocked_count', 0)}")
+    print(f"Warnings: {policy.get('warnings_count', 0)}")
+
+    findings = policy.get("findings", [])
+
+    if not findings:
+        print("\nNo dependency policy violations detected.")
+        return
+
+    print("\nPolicy Findings:")
+
+    for finding in findings:
+        action = finding.get("action", "unknown").upper()
+        finding_type = finding.get("type", "unknown")
+        message = finding.get("message", "No description")
+        print(f"\n[{action}] {finding_type}: {message}")
+
+        details = finding.get("details", {})
+        if details:
+            package = details.get("package") or details.get("project")
+            if package:
+                print(f"  Package/Project: {package}")
+
+            if details.get("version"):
+                print(f"  Version: {details['version']}")
+
+            if details.get("license"):
+                print(f"  License: {details['license']}")
+
+            if details.get("id"):
+                print(f"  Vulnerability: {details['id']}")
+
 def main():
     parser = argparse.ArgumentParser(
         description="DevInspect - Automated project inspection"
@@ -676,6 +718,12 @@ def main():
     parser.add_argument(
         "path",
         help="Path to the project you want to inspect",
+    )
+
+    parser.add_argument(
+        "--fail-on-policy",
+        action="store_true",
+        help="Exit with status 1 when dependency policy evaluation fails",
     )
 
     args = parser.parse_args()
@@ -716,7 +764,17 @@ def main():
         result["cloud_inspection"] = inspect_cloud_project(result["path"])
         result["secrets_inspection"] = inspect_secrets_project(result["path"])
         result["sbom_inspection"] = inspect_sbom_project(result["path"])
-        result["vulnerability_inspection"] = inspect_vulnerable_components(result["path"])
+        result["vulnerability_inspection"] = inspect_vulnerable_components(
+            result["path"]
+        )
+        result["license_inspection"] = inspect_license_project(
+            result["path"]
+        )
+        result["dependency_policy"] = inspect_dependency_policy(
+            result["path"],
+            vulnerability_result=result["vulnerability_inspection"],
+            license_result=result["license_inspection"],
+        )
         json_report = save_json_report(result)
         sbom_report = save_sbom_report(result["sbom_inspection"])
         html_report = save_html_report(result)
@@ -747,12 +805,20 @@ def main():
         print_secrets_results(result["secrets_inspection"])
         print_sbom_results(result["sbom_inspection"])
         print_vulnerability_results(result["vulnerability_inspection"])
+        print_policy_results(result["dependency_policy"])
         print("\n========== Reports Generated ==========")
         print(f"JSON Report: {json_report.resolve()}")
         print(f"SBOM Report: {sbom_report.resolve()}")
         print(f"HTML Report: {html_report.resolve()}")
 
         print("\n========== Inspection Complete ==========")
+
+        if args.fail_on_policy and result["dependency_policy"]["status"] == "FAIL":
+            print(
+                "Dependency policy failed. Exiting with status 1.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     except (ValueError, OSError) as error:
         print(f"Inspection failed: {error}", file=sys.stderr)
